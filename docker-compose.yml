@@ -1,0 +1,40 @@
+# AI-Native DevOps Platform — self-hosted stack.
+# The backend mounts the host Docker socket so it can build/run the apps it
+# manages (Docker-outside-of-Docker). Treat the host as trusted.
+
+services:
+  backend:
+    build: ./backend
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: sqlite:////data/platform.db
+      WORKSPACE_DIR: /data/workspaces
+      DEPLOY_DIR: /data/deployments
+      REDIS_URL: redis://redis:6379/0
+    volumes:
+      - platform_data:/data
+      - /var/run/docker.sock:/var/run/docker.sock   # DooD: manage host containers
+    depends_on:
+      - redis
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8000/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  frontend:
+    build: ./frontend
+    ports:
+      - "8080:80"        # the UI (and proxied API) is reachable here
+    depends_on:
+      - backend
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+
+volumes:
+  platform_data:
